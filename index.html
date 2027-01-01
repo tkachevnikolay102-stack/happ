@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>для тебя — wish.ts</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #f4f4f5;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Blinking vertical typewriter cursor */
+    @keyframes blinkCursor {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    .cursor-blink {
+      display: inline-block;
+      width: 2px;
+      height: 1.05em;
+      background-color: #f4f4f5;
+      margin-left: 2px;
+      vertical-align: -0.12em;
+      animation: blinkCursor 0.9s infinite;
+    }
+
+    /* Translucent code card */
+    .code-card {
+      background: rgba(14, 15, 19, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .code-card.is-hidden {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+      pointer-events: none;
+    }
+
+    /* Syntax highlight tokens */
+    .tok-kw { color: #c084fc; }
+    .tok-fn { color: #60a5fa; }
+    .tok-str { color: #4ade80; }
+    .tok-var { color: #f4f4f5; }
+    .tok-op { color: #94a3b8; }
+    .tok-prop { color: #fbbf24; }
+
+    .code-line {
+      display: flex;
+      gap: 0.85rem;
+      padding: 0.14rem 0.55rem;
+      border-radius: 0.375rem;
+      transition: background-color 0.25s ease, opacity 0.25s ease;
+      opacity: 0.45;
+      white-space: nowrap;
+    }
+
+    .code-line.active {
+      background: rgba(52, 211, 153, 0.13);
+      opacity: 1;
+    }
+
+    .code-line.passed {
+      opacity: 0.72;
+    }
+
+    /* Final wish reveal */
+    .wish-reveal {
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .wish-reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Subtle floating controls */
+    .control-pill {
+      background: rgba(18, 19, 24, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: all 0.2s ease;
+    }
+
+    .control-pill:hover {
+      background: rgba(32, 34, 42, 0.9);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .control-pill:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body class="bg-black text-zinc-100 flex items-center justify-center">
+  <!-- Main vertical/mobile-first stage -->
+  <main id="stage" class="relative w-full max-w-[460px] h-full max-h-[960px] flex flex-col justify-between overflow-hidden bg-black">
+    <!-- Top Header: Typewriter label -->
+    <header class="relative z-20 pt-8 sm:pt-10 px-4 text-center pointer-events-none">
+      <h1 id="headerText" class="text-lg sm:text-xl font-medium tracking-wide text-zinc-100 min-h-[1.75rem]">
+        <span id="typewriterSpan"></span><span class="cursor-blink" aria-hidden="true"></span>
+      </h1>
+    </header>
+
+    <!-- Main 60fps High-DPI Canvas -->
+    <canvas id="sceneCanvas" class="absolute inset-0 w-full h-full z-10"></canvas>
+
+    <!-- Bottom Overlay Area: Code Card & Final Wish -->
+    <section class="relative z-20 px-4 pb-7 sm:pb-9 flex flex-col items-center justify-end min-h-[225px] pointer-events-none">
+      <!-- Final Greeting (Phase 4) -->
+      <div
+        id="finalWish"
+        class="wish-reveal text-center px-2 pb-4 select-none"
+        aria-live="polite"
+      >
+        <p id="wishLine1" class="text-[17px] sm:text-[19px] font-medium leading-snug text-zinc-100 tracking-tight">
+          с новым годом, маленькая ❤️
+        </p>
+        <p id="wishLine2" class="text-[15px] sm:text-[16px] leading-snug text-zinc-300 mt-1">
+          обещаю, это наш последний
+        </p>
+        <p id="wishLine3" class="text-[15px] sm:text-[16px] leading-snug text-zinc-300">
+          новый год на расстоянии)
+        </p>
+      </div>
+
+      <!-- Synchronized wish.ts Card -->
+      <div id="codeCard" class="code-card w-full rounded-2xl overflow-hidden pointer-events-auto">
+        <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.07] bg-white/[0.02]">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#ff5f56]/90"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]/90"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#27c93f]/90"></span>
+          </div>
+          <span class="mono text-[11px] text-zinc-400 tracking-tight">wish.ts</span>
+          <div class="w-10"></div>
+        </div>
+        <div
+          id="codeLinesContainer"
+          class="mono text-[11.5px] sm:text-[12.5px] leading-relaxed py-2.5 px-1.5 max-h-[146px] overflow-hidden scroll-smooth"
+        ></div>
+      </div>
+    </section>
+
+    <!-- Subtle floating controls (replay & customize) -->
+    <div
+      id="controlsBar"
+      class="absolute top-3.5 right-3.5 z-30 flex items-center gap-2 opacity-60 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300"
+    >
+      <button
+        id="customizeBtn"
+        type="button"
+        title="Настроить текст"
+        aria-label="Настроить текст"
+        class="control-pill rounded-full px-2.5 py-1.5 text-[11px] text-zinc-200 flex items-center gap-1 cursor-pointer"
+      >
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 20h9" stroke-linecap="round" />
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" stroke-linejoin="round" />
+        </svg>
+        <span class="hidden sm:inline">Текст</span>
+      </button>
+      <button
+        id="replayBtn"
+        type="button"
+        title="Повторить анимацию"
+        aria-label="Повторить анимацию"
+        class="control-pill rounded-full px-2.5 py-1.5 text-[11px] text-zinc-200 flex items-center gap-1 cursor-pointer"
+      >
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M3 3v5h5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="hidden sm:inline">Повтор</span>
+      </button>
+    </div>
+
+    <!-- Customization Drawer / Modal -->
+    <div
+      id="customizeModal"
+      class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div class="w-full max-w-sm rounded-2xl bg-[#111216] border border-white/10 p-5 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-zinc-100">Настройка открытки</h2>
+          <button id="closeModalBtn" type="button" class="text-zinc-400 hover:text-zinc-100 text-sm px-2 py-1 rounded-lg">✕</button>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-zinc-400 mb-1" for="inputHeader">Заголовок сверху</label>
+            <input
+              id="inputHeader"
+              type="text"
+              class="w-full rounded-xl bg-black/60 border border-white/10 px-3 py-2 text-zinc-100 focus:outline-none focus:border-emerald-400/60"
+              value="для тебя"
+            />
+          </div>
+          <div>
+            <label class="block text-zinc-400 mb-1" for="inputWords">Слова внутри сердца и ёлки</label>
+            <input
+              id="inputWords"
+              type="text"
+              class="w-full rounded-xl bg-black/60 border border-white/10 px-3 py-2 text-zinc-100 focus:outline-none focus:border-emerald-400/60"
+              value="я тебя люблю"
+            />
+          </div>
+          <div>
+            <label class="block text-zinc-400 mb-1" for="inputWish1">Финал — строка 1</label>
+            <input
+              id="inputWish1"
+              type="text"
+              class="w-full rounded-xl bg-black/60 border border-white/10 px-3 py-2 text-zinc-100 focus:outline-none focus:border-emerald-400/60"
+              value="с новым годом, маленькая ❤️"
+            />
+          </div>
+          <div>
+            <label class="block text-zinc-400 mb-1" for="inputWish2">Финал — строка 2</label>
+            <input
+              id="inputWish2"
+              type="text"
+              class="w-full rounded-xl bg-black/60 border border-white/10 px-3 py-2 text-zinc-100 focus:outline-none focus:border-emerald-400/60"
+              value="обещаю, это наш последний"
+            />
+          </div>
+          <div>
+            <label class="block text-zinc-400 mb-1" for="inputWish3">Финал — строка 3</label>
+            <input
+              id="inputWish3"
+              type="text"
+              class="w-full rounded-xl bg-black/60 border border-white/10 px-3 py-2 text-zinc-100 focus:outline-none focus:border-emerald-400/60"
+              value="новый год на расстоянии)"
+            />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button
+            id="resetDefaultsBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs text-zinc-400 hover:text-zinc-200"
+          >
+            Сброс
+          </button>
+          <button
+            id="applyCustomBtn"
+            type="button"
+            class="px-4 py-1.5 rounded-xl text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30"
+          >
+            Применить и запустить
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // Configuration & State
+      // =========================================================================
+      const DEFAULTS = {
+        header: 'для тебя',
+        words: 'я тебя люблю',
+        wish1: 'с новым годом, маленькая ❤️',
+        wish2: 'обещаю, это наш последний',
+        wish3: 'новый год на расстоянии)'
+      };
+
+      const config = { ...DEFAULTS };
+
+      const CODE_LINES = [
+        { text: `const words = "${config.words}"`, html: `<span class="tok-kw">const</span> <span class="tok-var">words</span> <span class="tok-op">=</span> <span class="tok-str">"${escapeHtml(config.words)}"</span>`, activeAt: 0.0 },
+        { text: 'const heart = fill(words)', html: `<span class="tok-kw">const</span> <span class="tok-var">heart</span> <span class="tok-op">=</span> <span class="tok-fn">fill</span>(<span class="tok-var">words</span>)`, activeAt: 1.4 },
+        { text: 'const fir = grow(heart)', html: `<span class="tok-kw">const</span> <span class="tok-var">fir</span> <span class="tok-op">=</span> <span class="tok-fn">grow</span>(<span class="tok-var">heart</span>)`, activeAt: 4.2 },
+        { text: 'for (const branch of fir) {', html: `<span class="tok-kw">for</span> (<span class="tok-kw">const</span> <span class="tok-var">branch</span> <span class="tok-kw">of</span> <span class="tok-var">fir</span>) {`, activeAt: 5.2 },
+        { text: '  await branch.unfold()', html: `  <span class="tok-kw">await</span> <span class="tok-var">branch</span>.<span class="tok-fn">unfold</span>()`, activeAt: 6.1 },
+        { text: '}', html: `}`, activeAt: 7.4 },
+        { text: 'const light = fir.glow()', html: `<span class="tok-kw">const</span> <span class="tok-var">light</span> <span class="tok-op">=</span> <span class="tok-var">fir</span>.<span class="tok-fn">glow</span>()`, activeAt: 8.0 },
+        { text: 'light.spiralTo(fir.top)', html: `<span class="tok-var">light</span>.<span class="tok-fn">spiralTo</span>(<span class="tok-var">fir</span>.<span class="tok-prop">top</span>)`, activeAt: 8.8 },
+        { text: 'await heart.pause()', html: `<span class="tok-kw">await</span> <span class="tok-var">heart</span>.<span class="tok-fn">pause</span>()`, activeAt: 10.6 },
+        { text: 'heart.shine()', html: `<span class="tok-var">heart</span>.<span class="tok-fn">shine</span>()`, activeAt: 11.4 },
+        { text: 'return heart.wish()', html: `<span class="tok-kw">return</span> <span class="tok-var">heart</span>.<span class="tok-fn">wish</span>()`, activeAt: 12.6 }
+      ];
+
+      // Total timeline duration in seconds
+      const TIMELINE_DURATION = 16.5;
+
+      // DOM elements
+      const canvas = document.getElementById('sceneCanvas');
+      const ctx = canvas.getContext('2d');
+      const typewriterSpan = document.getElementById('typewriterSpan');
+      const codeLinesContainer = document.getElementById('codeLinesContainer');
+      const codeCard = document.getElementById('codeCard');
+      const finalWish = document.getElementById('finalWish');
+      const replayBtn = document.getElementById('replayBtn');
+      const customizeBtn = document.getElementById('customizeBtn');
+      const customizeModal = document.getElementById('customizeModal');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+      const applyCustomBtn = document.getElementById('applyCustomBtn');
+      const resetDefaultsBtn = document.getElementById('resetDefaultsBtn');
+
+      // Canvas dimensions (logical CSS pixels + DPR)
+      let viewW = 460;
+      let viewH = 840;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Particle & matrix state
+      const MATRIX_GLYPHS = '01アイウエオカキクケコ<>/{}[]*+=~#$%&';
+      let matrixDrops = [];
+      let cells = [];
+      let spiralParticles = [];
+      let ambientSnow = [];
+
+      // Animation timing
+      let startTime = 0;
+      let lastActiveLine = -1;
+      let wishRevealed = false;
+      let rafId = null;
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // =========================================================================
+      // Render Code Card Lines
+      // =========================================================================
+      function rebuildCodeLines() {
+        CODE_LINES[0].html = `<span class="tok-kw">const</span> <span class="tok-var">words</span> <span class="tok-op">=</span> <span class="tok-str">"${escapeHtml(config.words)}"</span>`;
+        codeLinesContainer.innerHTML = CODE_LINES.map((line, i) => `
+          <div class="code-line" data-line="${i}">
+            <span class="text-zinc-600 select-none w-4 text-right shrink-0">${i + 1}</span>
+            <span>${line.html}</span>
+          </div>
+        `).join('');
+      }
+
+      // =========================================================================
+      // Geometry Helpers (Heart & Layered Fir Tree)
+      // =========================================================================
+      function heartPoint(t, scale = 1) {
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = -(
+          13 * Math.cos(t) -
+          5 * Math.cos(2 * t) -
+          2 * Math.cos(3 * t) -
+          Math.cos(4 * t)
+        );
+        return { x: x * scale, y: y * scale };
+      }
+
+      function isInsideHeart(nx, ny) {
+        // Normalized coordinates roughly in [-1.2, 1.2]
+        const x = nx * 1.15;
+        const y = -ny * 1.15 + 0.15;
+        const a = x * x + y * y - 1;
+        return a * a * a - x * x * y * y * y <= 0;
+      }
+
+      function buildSceneCells() {
+        cells = [];
+        const wordChars = Array.from(config.words.replace(/\s+/g, '') || 'ятебялюблю');
+        const centerX = viewW * 0.5;
+        const heartCenterY = viewH * 0.42;
+        const heartScale = Math.min(viewW, viewH) * 0.0145;
+
+        // Tree bounding box (leaving room for header & bottom card)
+        const treeTopY = viewH * 0.18;
+        const treeBottomY = viewH * 0.69;
+        const treeHeight = treeBottomY - treeTopY;
+        const treeMaxHalfW = Math.min(viewW * 0.41, 178);
+
+        // 1. Heart cells (~460 cells)
+        const heartCount = 460;
+        for (let i = 0; i < heartCount; i++) {
+          // Rejection-sampled heart interior points
+          let hx = 0, hy = 0;
+          for (let tries = 0; tries < 24; tries++) {
+            const rx = (Math.random() * 2 - 1) * 1.15;
+            const ry = (Math.random() * 2 - 1) * 1.15;
+            if (isInsideHeart(rx, ry)) {
+              hx = centerX + rx * heartScale * 13.5;
+              hy = heartCenterY + ry * heartScale * 12.5;
+              break;
+            }
+          }
+
+          // Assign a corresponding layered pine tree target position
+          const tierCount = 6;
+          const tier = i % tierCount;
+          const tierFrac = tier / (tierCount - 1);
+          const localProgress = Math.random();
+          const ty = treeTopY + (tierFrac * 0.78 + localProgress * 0.24) * treeHeight;
+          const clampedY = Math.min(treeBottomY, Math.max(treeTopY + 12, ty));
+          const progressDown = (clampedY - treeTopY) / treeHeight;
+
+          // Tiered silhouette width
+          const tierWave = 0.76 + 0.28 * Math.sin(progressDown * Math.PI * tierCount);
+          const halfW = Math.pow(progressDown, 0.88) * treeMaxHalfW * tierWave;
+          const tx = centerX + (Math.random() * 2 - 1) * halfW;
+
+          // Topper heart subset (cells closest to heart center become pulsing topper)
+          const distFromHeartCenter = Math.hypot(hx - centerX, hy - heartCenterY);
+          const isTopper = i < 42;
+
+          cells.push({
+            hx,
+            hy,
+            tx,
+            ty: clampedY,
+            tier,
+            progressDown,
+            char: wordChars[i % wordChars.length],
+            glyph: MATRIX_GLYPHS[i % MATRIX_GLYPHS.length],
+            isTopper,
+            phase: Math.random() * Math.PI * 2,
+            size: 9 + Math.random() * 3.5,
+            hueShift: (Math.random() - 0.5) * 26,
+            seed: Math.random()
+          });
+        }
+
+        // 2. Ambient matrix fragments around heart/tree
+        matrixDrops = [];
+        const cols = Math.floor(viewW / 18);
+        for (let c = 0; c < cols; c++) {
+          matrixDrops.push({
+            x: c * 18 + 9,
+            y: Math.random() * viewH,
+            speed: 28 + Math.random() * 55,
+            length: 5 + Math.floor(Math.random() * 8),
+            alpha: 0.08 + Math.random() * 0.16,
+            charIdx: Math.floor(Math.random() * MATRIX_GLYPHS.length)
+          });
+        }
+
+        // 3. Golden spiral ribbon particles
+        spiralParticles = [];
+        for (let i = 0; i < 120; i++) {
+          spiralParticles.push({
+            t: i / 120,
+            jitter: (Math.random() - 0.5) * 10,
+            size: 1.3 + Math.random() * 2.4,
+            speed: 0.4 + Math.random() * 0.6
+          });
+        }
+
+        // 4. Subtle snow dust
+        ambientSnow = [];
+        for (let i = 0; i < 45; i++) {
+          ambientSnow.push({
+            x: Math.random() * viewW,
+            y: Math.random() * viewH,
+            r: 0.8 + Math.random() * 1.6,
+            vy: 12 + Math.random() * 22,
+            vx: (Math.random() - 0.5) * 10,
+            alpha: 0.15 + Math.random() * 0.35
+          });
+        }
+      }
+
+      // =========================================================================
+      // Resize & High-DPI Setup
+      // =========================================================================
+      function resizeCanvas() {
+        const stage = document.getElementById('stage');
+        const rect = stage.getBoundingClientRect();
+        viewW = Math.max(300, rect.width);
+        viewH = Math.max(500, rect.height);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        buildSceneCells();
+      }
+
+      // =========================================================================
+      // Easing Helpers
+      // =========================================================================
+      function clamp01(v) {
+        return Math.max(0, Math.min(1, v));
+      }
+
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutQuint(t) {
+        return 1 - Math.pow(1 - t, 5);
+      }
+
+      // =========================================================================
+      // Drawing Routines
+      // =========================================================================
+      function drawMatrixRain(dt, intensity) {
+        if (intensity <= 0.01) return;
+        ctx.save();
+        ctx.font = '11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+
+        for (const drop of matrixDrops) {
+          drop.y += drop.speed * dt;
+          if (drop.y > viewH + 80) {
+            drop.y = -40;
+            drop.charIdx = Math.floor(Math.random() * MATRIX_GLYPHS.length);
+          }
+
+          for (let k = 0; k < drop.length; k++) {
+            const gy = drop.y - k * 14;
+            if (gy < 50 || gy > viewH - 180) continue;
+            const fade = (1 - k / drop.length) * drop.alpha * intensity;
+            ctx.fillStyle = k === 0
+              ? `rgba(167, 243, 208, ${Math.min(0.65, fade * 2.1)})`
+              : `rgba(16, 185, 129, ${fade})`;
+            const ch = MATRIX_GLYPHS[(drop.charIdx + k) % MATRIX_GLYPHS.length];
+            ctx.fillText(ch, drop.x, gy);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawAmbientSnow(dt, alpha) {
+        ctx.save();
+        for (const s of ambientSnow) {
+          s.y += s.vy * dt;
+          s.x += s.vx * dt;
+          if (s.y > viewH) {
+            s.y = -6;
+            s.x = Math.random() * viewW;
+          }
+          if (s.x < 0) s.x = viewW;
+          if (s.x > viewW) s.x = 0;
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha * alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawFourPointStar(x, y, outerR, innerR, alpha, rotation = 0) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rotation);
+
+        // Soft radial halo
+        const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, outerR * 2.6);
+        grad.addColorStop(0, `rgba(254, 240, 138, ${0.95 * alpha})`);
+        grad.addColorStop(0.35, `rgba(250, 204, 21, ${0.45 * alpha})`);
+        grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR * 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 4-point star polygon
+        ctx.fillStyle = `rgba(255, 251, 220, ${alpha})`;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const angle = (i * Math.PI) / 4;
+          const px = Math.cos(angle) * r;
+          const py = Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawHeartTopper(x, y, scale, alpha, pulse) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.translate(x, y);
+        const s = scale * (1 + pulse * 0.14);
+        ctx.scale(s, s);
+
+        // Crimson glow
+        const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, 28);
+        grad.addColorStop(0, `rgba(244, 63, 94, ${0.75 * alpha})`);
+        grad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(251, 113, 133, ${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(0, 5);
+        ctx.bezierCurveTo(-9, -4, -15, 3, 0, 14);
+        ctx.bezierCurveTo(15, 3, 9, -4, 0, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawSpiralRibbon(t, progress, centerX, treeTopY, treeBottomY, treeMaxHalfW) {
+        if (progress <= 0.01) return;
+        const treeH = treeBottomY - treeTopY;
+        const turns = 4.2;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (let i = 0; i < spiralParticles.length; i++) {
+          const p = spiralParticles[i];
+          const u = p.t;
+          if (u > progress) continue;
+
+          // Spiral from bottom of tree up to apex
+          const yNorm = 1 - u;
+          const y = treeTopY + yNorm * treeH;
+          const radius = Math.pow(yNorm, 0.9) * treeMaxHalfW * 0.88 + 4;
+          const angle = u * Math.PI * 2 * turns - t * 2.2;
+          const x = centerX + Math.cos(angle) * radius + Math.sin(t * 6 + i) * 2.2;
+          const depth = (Math.sin(angle) + 1) * 0.5;
+
+          const edgeFade = clamp01((progress - u) * 7);
+          const alpha = (0.25 + depth * 0.75) * edgeFade;
+
+          ctx.fillStyle = depth > 0.55
+            ? `rgba(254, 240, 138, ${alpha})`
+            : `rgba(245, 158, 11, ${alpha * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(x, y, p.size * (0.65 + depth * 0.65), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Bright leading comet head
+        const headYNorm = 1 - progress;
+        const headY = treeTopY + headYNorm * treeH;
+        const headR = Math.pow(headYNorm, 0.9) * treeMaxHalfW * 0.88 + 4;
+        const headAngle = progress * Math.PI * 2 * turns - t * 2.2;
+        const headX = centerX + Math.cos(headAngle) * headR;
+
+        const headGrad = ctx.createRadialGradient(headX, headY, 0, headX, headY, 22);
+        headGrad.addColorStop(0, 'rgba(255, 255, 240, 1)');
+        headGrad.addColorStop(0.4, 'rgba(250, 204, 21, 0.75)');
+        headGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = headGrad;
+        ctx.beginPath();
+        ctx.arc(headX, headY, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // Main Render Loop
+      // =========================================================================
+      function render(now) {
+        if (!startTime) startTime = now;
+        const elapsed = (now - startTime) / 1000;
+        const t = Math.min(elapsed, TIMELINE_DURATION);
+        const dt = 1 / 60;
+
+        // 1. Typewriter header ("для тебя")
+        const charsToShow = Math.min(config.header.length, Math.floor(elapsed * 11));
+        const nextHeader = config.header.slice(0, charsToShow);
+        if (typewriterSpan.textContent !== nextHeader) {
+          typewriterSpan.textContent = nextHeader;
+        }
+
+        // 2. Sync wish.ts code card highlight & auto-scroll
+        let activeLine = 0;
+        for (let i = 0; i < CODE_LINES.length; i++) {
+          if (t >= CODE_LINES[i].activeAt) activeLine = i;
+        }
+        if (activeLine !== lastActiveLine) {
+          lastActiveLine = activeLine;
+          const lineEls = codeLinesContainer.querySelectorAll('.code-line');
+          lineEls.forEach((el, idx) => {
+            el.classList.toggle('active', idx === activeLine);
+            el.classList.toggle('passed', idx < activeLine);
+          });
+          const activeEl = lineEls[activeLine];
+          if (activeEl) {
+            const targetScroll = Math.max(0, activeEl.offsetTop - codeLinesContainer.clientHeight * 0.42);
+            codeLinesContainer.scrollTo({ top: targetScroll, behavior: 'smooth' });
+          }
+        }
+
+        // 3. Phase weights
+        const heartAppear = clamp01((t - 0.9) / 1.1);
+        const morphProgress = easeInOutCubic(clamp01((t - 4.1) / 2.8));
+        const treeGlow = clamp01((t - 6.2) / 1.8);
+        const spiralProgress = clamp01((t - 8.6) / 2.0);
+        const starBloom = easeOutQuint(clamp01((t - 10.4) / 0.9));
+        const topperBlend = easeInOutCubic(clamp01((t - 12.2) / 1.1));
+        const finalPhase = clamp01((t - 13.4) / 1.1);
+
+        // Toggle code card vs final greeting
+        if (finalPhase > 0.25) {
+          codeCard.classList.add('is-hidden');
+          if (!wishRevealed) {
+            wishRevealed = true;
+            finalWish.classList.add('visible');
+          }
+        } else {
+          codeCard.classList.remove('is-hidden');
+          if (wishRevealed) {
+            wishRevealed = false;
+            finalWish.classList.remove('visible');
+          }
+        }
+
+        // Clear canvas
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        // Subtle vertical shift when final wish appears
+        const centerX = viewW * 0.5;
+        const treeTopY = viewH * (0.18 - finalPhase * 0.025);
+        const treeBottomY = viewH * (0.67 - finalPhase * 0.05);
+        const treeMaxHalfW = Math.min(viewW * 0.41, 178);
+
+        // Background matrix rain (strongest during morph, fades in final wish)
+        const matrixIntensity = (0.35 + morphProgress * 0.85) * (1 - finalPhase * 0.78);
+        drawMatrixRain(dt, matrixIntensity);
+        drawAmbientSnow(dt, 0.4 + treeGlow * 0.5);
+
+        // Draw heart/tree micro-text cells
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const pulse = Math.sin(elapsed * 4.2) * 0.5 + 0.5;
+
+        for (let i = 0; i < cells.length; i++) {
+          const c = cells[i];
+
+          // Staggered tier unfolding during morph
+          const tierDelay = c.tier * 0.09;
+          const localMorph = easeInOutCubic(clamp01((morphProgress - tierDelay) / (1 - tierDelay * 0.85)));
+
+          // During final phase, keep topper cells clustered at the apex
+          let x = c.hx + (c.tx - c.hx) * localMorph;
+          let y = c.hy + (c.ty - c.hy) * localMorph - finalPhase * viewH * 0.04;
+
+          // Subtle organic shimmer
+          x += Math.sin(elapsed * 2.2 + c.phase) * 1.4;
+          y += Math.cos(elapsed * 1.8 + c.phase) * 1.4;
+
+          const showChar = (i + Math.floor(elapsed * 9)) % 5 === 0 ? c.glyph : c.char;
+          const alpha = heartAppear * (1 - (c.isTopper ? topperBlend * 0.85 : 0));
+          if (alpha <= 0.02) continue;
+
+          // Color blends from crimson/rose heart to emerald/mint pine tree
+          const r = Math.round(244 * (1 - localMorph) + 52 * localMorph);
+          const g = Math.round(63 * (1 - localMorph) + (195 + c.hueShift) * localMorph);
+          const b = Math.round(115 * (1 - localMorph) + (145 + c.hueShift * 0.5) * localMorph);
+
+          const bright = 0.62 + 0.38 * Math.sin(elapsed * 3.1 + c.seed * 12);
+          ctx.font = `${Math.round(c.size)}px "JetBrains Mono", monospace`;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha * bright})`;
+          ctx.fillText(showChar, x, y);
+        }
+        ctx.restore();
+
+        // Draw golden spiral ribbon
+        drawSpiralRibbon(elapsed, spiralProgress, centerX, treeTopY, treeBottomY, treeMaxHalfW);
+
+        // Apex star & heart topper
+        const apexX = centerX;
+        const apexY = treeTopY - 6;
+        const starAlpha = starBloom * (1 - topperBlend * 0.65);
+        drawFourPointStar(apexX, apexY, 22 * starBloom, 4.5 * starBloom, starAlpha, elapsed * 0.25);
+
+        if (topperBlend > 0.02) {
+          drawHeartTopper(apexX, apexY + 2, 1.15, topperBlend, pulse);
+        }
+
+        rafId = requestAnimationFrame(render);
+      }
+
+      // =========================================================================
+      // Replay & Customization Controls
+      // =========================================================================
+      function restartAnimation() {
+        startTime = performance.now();
+        lastActiveLine = -1;
+        wishRevealed = false;
+        finalWish.classList.remove('visible');
+        codeCard.classList.remove('is-hidden');
+        codeLinesContainer.scrollTo({ top: 0 });
+        buildSceneCells();
+      }
+
+      replayBtn.addEventListener('click', restartAnimation);
+
+      customizeBtn.addEventListener('click', () => {
+        document.getElementById('inputHeader').value = config.header;
+        document.getElementById('inputWords').value = config.words;
+        document.getElementById('inputWish1').value = config.wish1;
+        document.getElementById('inputWish2').value = config.wish2;
+        document.getElementById('inputWish3').value = config.wish3;
+        customizeModal.classList.remove('hidden');
+      });
+
+      closeModalBtn.addEventListener('click', () => {
+        customizeModal.classList.add('hidden');
+      });
+
+      customizeModal.addEventListener('click', (e) => {
+        if (e.target === customizeModal) {
+          customizeModal.classList.add('hidden');
+        }
+      });
+
+      resetDefaultsBtn.addEventListener('click', () => {
+        Object.assign(config, DEFAULTS);
+        document.getElementById('inputHeader').value = config.header;
+        document.getElementById('inputWords').value = config.words;
+        document.getElementById('inputWish1').value = config.wish1;
+        document.getElementById('inputWish2').value = config.wish2;
+        document.getElementById('inputWish3').value = config.wish3;
+      });
+
+      applyCustomBtn.addEventListener('click', () => {
+        config.header = document.getElementById('inputHeader').value.trim() || DEFAULTS.header;
+        config.words = document.getElementById('inputWords').value.trim() || DEFAULTS.words;
+        config.wish1 = document.getElementById('inputWish1').value || DEFAULTS.wish1;
+        config.wish2 = document.getElementById('inputWish2').value || DEFAULTS.wish2;
+        config.wish3 = document.getElementById('inputWish3').value || DEFAULTS.wish3;
+
+        document.getElementById('wishLine1').textContent = config.wish1;
+        document.getElementById('wishLine2').textContent = config.wish2;
+        document.getElementById('wishLine3').textContent = config.wish3;
+
+        rebuildCodeLines();
+        customizeModal.classList.add('hidden');
+        restartAnimation();
+      });
+
+      // Boot
+      window.addEventListener('resize', resizeCanvas);
+      rebuildCodeLines();
+      resizeCanvas();
+      startTime = performance.now();
+      rafId = requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
